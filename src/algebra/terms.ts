@@ -52,7 +52,8 @@ export function printTerm(term: any, prefixes: Prefixes = {}): string {
       return `${value}^^${printIri(datatype, prefixes)}`;
     }
     case 'Quad':
-      return printQuad(term, prefixes);
+      // A triple term (SPARQL 1.2) inside a pattern or an expression
+      return `<<( ${printQuad(term, prefixes)} )>>`;
     default:
       if (typeof term.value === 'string') return term.value;
       return JSON.stringify(term);

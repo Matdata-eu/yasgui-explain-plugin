@@ -146,6 +146,137 @@ export interface TreeHandle {
   collapseAll(): void;
 }
 
+/** Collapse or expand a tree item that has children, keeping its ARIA state and toggle label in step */
+function setCollapsed(item: HTMLElement, collapsed: boolean): void {
+  if (!item.querySelector(':scope > .explain-children')) return;
+  item.classList.toggle('explain-node--collapsed', collapsed);
+  item.setAttribute('aria-expanded', String(!collapsed));
+  item
+    .querySelector(':scope > .explain-row > .explain-toggle')
+    ?.setAttribute('aria-label', collapsed ? 'Expand' : 'Collapse');
+}
+
+/**
+ * The expand/collapse button of a tree row. Only for the mouse: the tree
+ * item itself takes the keyboard focus and carries aria-expanded.
+ */
+function treeToggle(item: HTMLElement, hasChildren: boolean): HTMLButtonElement {
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'explain-toggle';
+  toggle.tabIndex = -1;
+  toggle.setAttribute('aria-hidden', 'true');
+  if (hasChildren) {
+    toggle.appendChild(icon('chevron-down', 14));
+    toggle.setAttribute('aria-label', 'Collapse');
+    toggle.addEventListener('click', () => {
+      setCollapsed(item, !item.classList.contains('explain-node--collapsed'));
+      item.focus();
+    });
+    item.setAttribute('aria-expanded', 'true');
+  } else {
+    toggle.classList.add('explain-toggle--leaf');
+  }
+  return toggle;
+}
+
+/** A new tree item at `depth` (0 for the root) */
+function treeItem(depth: number): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'explain-node';
+  item.setAttribute('role', 'treeitem');
+  item.setAttribute('aria-level', String(depth + 1));
+  item.tabIndex = -1;
+  return item;
+}
+
+/**
+ * Keyboard behaviour of the ARIA tree pattern: one tab stop (the last focused
+ * item), Up/Down to move, Right/Left to expand, collapse or move between
+ * parent and child, Home/End, and Enter/Space to toggle.
+ */
+function makeTreeKeyboard(
+  tree: HTMLElement,
+  items: HTMLElement[],
+  label: string
+): TreeHandle['collapseAll'] {
+  tree.setAttribute('aria-label', label);
+  let active = items[0];
+  const activate = (item: HTMLElement | undefined, focus = true) => {
+    if (!item) return;
+    if (active) active.tabIndex = -1;
+    active = item;
+    item.tabIndex = 0;
+    if (focus) item.focus();
+  };
+  activate(active, false);
+  const hasChildren = (item: HTMLElement) => !!item.querySelector(':scope > .explain-children');
+  const isCollapsed = (item: HTMLElement) => item.classList.contains('explain-node--collapsed');
+  const parentItem = (item: HTMLElement) =>
+    (item.parentElement?.closest('.explain-node') as HTMLElement | null) ?? undefined;
+  const visible = () =>
+    items.filter((item) => {
+      for (let p = parentItem(item); p; p = parentItem(p)) if (isCollapsed(p)) return false;
+      return true;
+    });
+
+  tree.addEventListener('focusin', (e) => {
+    const item = (e.target as HTMLElement).closest?.('.explain-node') as HTMLElement | null;
+    if (item && items.includes(item) && item !== active) activate(item, false);
+  });
+  tree.addEventListener('click', (e) => {
+    const item = (e.target as HTMLElement).closest?.('.explain-node') as HTMLElement | null;
+    if (item && items.includes(item)) activate(item);
+  });
+  tree.addEventListener('keydown', (e) => {
+    const current = (e.target as HTMLElement).closest?.('.explain-node') as HTMLElement | null;
+    if (!current || !items.includes(current) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const list = visible();
+    const index = list.indexOf(current);
+    let handled = true;
+    switch (e.key) {
+      case 'ArrowDown':
+        activate(list[index + 1]);
+        break;
+      case 'ArrowUp':
+        activate(list[index - 1]);
+        break;
+      case 'Home':
+        activate(list[0]);
+        break;
+      case 'End':
+        activate(list[list.length - 1]);
+        break;
+      case 'ArrowRight':
+        if (hasChildren(current)) {
+          if (isCollapsed(current)) setCollapsed(current, false);
+          else activate(list[index + 1]);
+        }
+        break;
+      case 'ArrowLeft':
+        if (hasChildren(current) && !isCollapsed(current)) setCollapsed(current, true);
+        else activate(parentItem(current));
+        break;
+      case 'Enter':
+      case ' ':
+        if (hasChildren(current)) setCollapsed(current, !isCollapsed(current));
+        break;
+      default:
+        handled = false;
+    }
+    if (handled) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+  // Collapsing everything must not leave the tab stop on a hidden item
+  return () => {
+    items.forEach((item) => setCollapsed(item, true));
+    if (active && !visible().includes(active))
+      activate(items[0], tree.contains(document.activeElement));
+  };
+}
+
 /** Render an execution plan tree: one row per operation with rows, time and a time bar */
 export function renderPlanTree(root: PlanNode, summary?: string[]): TreeHandle {
   const container = document.createElement('div');
@@ -169,9 +300,7 @@ export function renderPlanTree(root: PlanNode, summary?: string[]): TreeHandle {
   const slowest = hasTimes ? findSlowest(root, max) : undefined;
 
   const build = (node: PlanNode, depth: number, parent: HTMLElement) => {
-    const item = document.createElement('div');
-    item.className = 'explain-node';
-    item.setAttribute('role', 'treeitem');
+    const item = treeItem(depth);
     if (node.cached) item.classList.add('explain-node--cached');
     if (node === slowest) item.classList.add('explain-node--slowest');
     if (node.status && /not started|lazily|skipped/i.test(node.status))
@@ -181,23 +310,7 @@ export function renderPlanTree(root: PlanNode, summary?: string[]): TreeHandle {
     row.className = 'explain-row';
     row.style.setProperty('--explain-depth', String(depth));
 
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'explain-toggle';
-    if (node.children.length) {
-      toggle.appendChild(icon('chevron-down', 14));
-      toggle.setAttribute('aria-label', 'Collapse');
-      toggle.addEventListener('click', () => {
-        const collapsed = item.classList.toggle('explain-node--collapsed');
-        toggle.setAttribute('aria-label', collapsed ? 'Expand' : 'Collapse');
-        item.setAttribute('aria-expanded', String(!collapsed));
-      });
-      item.setAttribute('aria-expanded', 'true');
-    } else {
-      toggle.classList.add('explain-toggle--leaf');
-      toggle.tabIndex = -1;
-    }
-    row.appendChild(toggle);
+    row.appendChild(treeToggle(item, node.children.length > 0));
 
     const main = document.createElement('div');
     main.className = 'explain-row-main';
@@ -268,16 +381,13 @@ export function renderPlanTree(root: PlanNode, summary?: string[]): TreeHandle {
     parent.appendChild(item);
   };
   build(root, 0, tree);
+  const collapseAll = makeTreeKeyboard(tree, rows, 'Execution plan');
   container.appendChild(tree);
   if (!hasTimes) container.classList.add('explain-plan--no-times');
   return {
     root: container,
-    expandAll: () => rows.forEach((row) => row.classList.remove('explain-node--collapsed')),
-    collapseAll: () =>
-      rows.forEach((row) => {
-        if (row.querySelector(':scope > .explain-children'))
-          row.classList.add('explain-node--collapsed');
-      }),
+    expandAll: () => rows.forEach((row) => setCollapsed(row, false)),
+    collapseAll,
   };
 }
 
@@ -316,29 +426,11 @@ export function renderAlgebraTree(root: AlgebraNode): TreeHandle {
   tree.setAttribute('role', 'tree');
   const items: HTMLElement[] = [];
   const build = (node: AlgebraNode, depth: number, parent: HTMLElement) => {
-    const item = document.createElement('div');
-    item.className = 'explain-node';
-    item.setAttribute('role', 'treeitem');
+    const item = treeItem(depth);
     const row = document.createElement('div');
     row.className = 'explain-row';
     row.style.setProperty('--explain-depth', String(depth));
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'explain-toggle';
-    if (node.children.length) {
-      toggle.appendChild(icon('chevron-down', 14));
-      toggle.setAttribute('aria-label', 'Collapse');
-      toggle.addEventListener('click', () => {
-        const collapsed = item.classList.toggle('explain-node--collapsed');
-        toggle.setAttribute('aria-label', collapsed ? 'Expand' : 'Collapse');
-        item.setAttribute('aria-expanded', String(!collapsed));
-      });
-      item.setAttribute('aria-expanded', 'true');
-    } else {
-      toggle.classList.add('explain-toggle--leaf');
-      toggle.tabIndex = -1;
-    }
-    row.appendChild(toggle);
+    row.appendChild(treeToggle(item, node.children.length > 0));
     const main = document.createElement('div');
     main.className = 'explain-row-main';
     const label = document.createElement('div');
@@ -377,14 +469,11 @@ export function renderAlgebraTree(root: AlgebraNode): TreeHandle {
     parent.appendChild(item);
   };
   build(root, 0, tree);
+  const collapseAll = makeTreeKeyboard(tree, items, 'Query algebra');
   return {
     root: tree,
-    expandAll: () => items.forEach((item) => item.classList.remove('explain-node--collapsed')),
-    collapseAll: () =>
-      items.forEach((item) => {
-        if (item.querySelector(':scope > .explain-children'))
-          item.classList.add('explain-node--collapsed');
-      }),
+    expandAll: () => items.forEach((item) => setCollapsed(item, false)),
+    collapseAll,
   };
 }
 
