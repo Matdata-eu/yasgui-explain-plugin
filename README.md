@@ -8,6 +8,7 @@ An **Explain** result view for [YASGUI](https://github.com/TriplyDB/Yasgui) and 
 
 - **Execution plan**: the operations the triple store ran for your query, with the rows and the time of each, asked from the endpoint after the query completed. Supported engines: QLever, GraphDB, Stardog, Blazegraph, Amazon Neptune and TripleTrail.
 - **Algebra**: the query translated to SPARQL algebra (section 18 of the SPARQL specification), computed in the browser for any endpoint, as a collapsible tree and as the s-expression used by ARQ and the specification.
+- **Keyboard**: both trees are one tab stop. Up and Down move between rows, Right and Left expand, collapse or go to the child or parent, Home and End jump to the first and last row, and Enter or Space toggles a row.
 
 **[Live demo](https://matdata-eu.github.io/yasgui-explain-plugin/)**
 

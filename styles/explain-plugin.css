@@ -90,6 +90,8 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  /* At least 24px high, the touch target minimum */
+  min-height: 24px;
 }
 
 .explain-section-toggle .explain-icon {
@@ -164,6 +166,17 @@
 }
 
 .explain-row:hover {
+  background: var(--explain-control-hover);
+}
+
+/* Tree items take the keyboard focus (arrow keys move it); show it on the row */
+.explain-node:focus {
+  outline: none;
+}
+
+.explain-node:focus-visible > .explain-row {
+  outline: 2px solid var(--explain-primary);
+  outline-offset: -2px;
   background: var(--explain-control-hover);
 }
 

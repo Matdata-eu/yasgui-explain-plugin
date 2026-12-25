@@ -88,4 +88,14 @@ describe('translate', () => {
     }
     expect(() => translate('   ')).toThrow('The query is empty.');
   });
+
+  it('writes triple terms with their delimiters', () => {
+    const algebra = translate(`PREFIX ex: <http://example.org/>
+      SELECT * WHERE { BIND(<<( ex:a ex:b "x"@en )>> AS ?t) ?s ex:p <<( ex:a ex:b ?o )>> }`);
+    const text = toSExpression(algebra, prefixes);
+    expect(text).toContain('(extend ((?t <<( ex:a ex:b "x"@en )>>))');
+    expect(text).toContain('(triple ?s ex:p <<( ex:a ex:b ?o )>>)');
+    const extend = JSON.stringify(toTree(algebra, prefixes));
+    expect(extend).toContain('?t := <<( ex:a ex:b \\"x\\"@en )>>');
+  });
 });
