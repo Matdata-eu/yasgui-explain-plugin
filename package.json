@@ -59,7 +59,7 @@
     "@matdata/yasgui": "^6.10.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.5",
-    "cssnano": "^9.9.0",
+    "cssnano": "^10.2.0",
     "esbuild": "^0.28.2",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
