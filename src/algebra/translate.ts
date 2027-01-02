@@ -49,6 +49,30 @@ export function translate(query: string, options: TranslateOptions = {}): Algebr
   }
 }
 
+const UPDATE_KEYWORDS = /^(INSERT|DELETE|LOAD|CLEAR|DROP|CREATE|ADD|MOVE|COPY|WITH)\b/i;
+
+/**
+ * True when the text is a SPARQL update rather than a query. The parser decides when it can
+ * read the text; otherwise the first keyword after the prologue does.
+ */
+export function isUpdate(query: string | undefined): boolean {
+  if (!query || !query.trim()) return false;
+  if (!parser) parser = new Parser();
+  try {
+    const ast = parser.parse(query, { baseIRI: DEFAULT_BASE_IRI }) as { type?: string };
+    return ast?.type === 'update';
+  } catch {
+    // fall back to the first keyword
+  }
+  const body = query
+    .replace(/<[^<>\s]*>/g, '<>') // IRIs may hold '#'
+    .replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""')
+    .replace(/#[^\n]*/g, ' ')
+    .replace(/^\s*((PREFIX\s+[^\s:]*:\s*<>|BASE\s*<>)\s*)*/i, '')
+    .trim();
+  return UPDATE_KEYWORDS.test(body);
+}
+
 /** The parser's messages list every token it expected; keep the readable head */
 export function cleanParseMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
