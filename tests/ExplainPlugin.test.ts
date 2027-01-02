@@ -46,6 +46,28 @@ async function flush(): Promise<void> {
 describe('ExplainPlugin', () => {
   beforeEach(() => window.localStorage.clear());
 
+  it('asks no plan for a SPARQL update, which the engine would run again', async () => {
+    const executeQuery = jest.fn();
+    const yasr = makeYasr({
+      executeQuery,
+      query: 'PREFIX ex: <http://example.org/> INSERT DATA { ex:a ex:b ex:c }',
+    });
+    const plugin = new ExplainPlugin(yasr);
+    yasr.plugins = { Explain: plugin };
+    plugin.draw();
+    await flush();
+
+    expect(executeQuery).not.toHaveBeenCalled();
+    const root = yasr.resultsEl.querySelector('.yasgui-explain-plugin')!;
+    const sections = root.querySelectorAll('.explain-section');
+    expect(sections[0].textContent).toContain('No plan is asked for a SPARQL update');
+    expect(sections[1].querySelector('.explain-operator')).not.toBeNull();
+    const refresh = Array.from(root.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Refresh plan')
+    )!;
+    expect(refresh.disabled).toBe(true);
+  });
+
   it('draws the algebra and asks the detected engine for the plan through the host', async () => {
     const executeQuery = jest.fn(async (_query: string, _options?: unknown) => ({
       status: 200,

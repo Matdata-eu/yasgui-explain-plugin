@@ -20,7 +20,7 @@ import type {
 import { ENGINES, ENGINE_IDS, isEngineChoice, resolveEngine, type ResolvedEngine } from './engines';
 import { getEngineChoice, setEngineChoice } from './settings';
 import { getHostToolbar, hasHostExecuteQuery, hasHostRequestOptions, readQueryLink } from './host';
-import { translate, AlgebraError, type Algebra } from './algebra/translate';
+import { translate, isUpdate, AlgebraError, type Algebra } from './algebra/translate';
 import { toSExpression, toTree, type AlgebraNode } from './algebra/print';
 import type { Prefixes } from './algebra/terms';
 import { icon } from './icons';
@@ -226,7 +226,7 @@ export class ExplainPlugin {
       'Ask the engine for the plan again'
     );
     if (host) refresh.className = 'yasr_toolbarButton';
-    refresh.disabled = !resolved.engine;
+    refresh.disabled = !resolved.engine || isUpdate(this.query);
     nodes.push(refresh);
 
     if (slot) {
@@ -262,6 +262,16 @@ export class ExplainPlugin {
       planSection.setStatus('');
       planSection.body.appendChild(
         message('The plugin cannot read the query and the endpoint of this tab.')
+      );
+      return;
+    }
+    if (isUpdate(this.query)) {
+      // Engines run the operation to profile it: asking for a plan would apply the update again
+      planSection.setStatus('');
+      planSection.body.appendChild(
+        message(
+          'No plan is asked for a SPARQL update: the engine would run the update again to explain it. The algebra below still shows how it is read.'
+        )
       );
       return;
     }

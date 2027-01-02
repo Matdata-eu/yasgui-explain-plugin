@@ -58,6 +58,8 @@ Run a query, then open the **Explain** tab. The algebra is there at once. The pl
 
 Virtuoso, Jena Fuseki, Oxigraph, RDF4J and Comunica publish no plan over the SPARQL protocol: the view then shows the algebra only.
 
+For a SPARQL update (INSERT, DELETE, LOAD, CLEAR and so on) no plan is asked: engines run the operation to profile it, so the update would be applied a second time. The view shows the algebra of the update only.
+
 Only MatGUI's YASR runs the plan request with the authentication and request settings of the tab. In other hosts the plugin sends the request itself, without them. Stardog, Blazegraph, Neptune and TripleTrail need extra request parameters, which MatGUI passes on from version 6.9 (`yasr.hostApi.queryRequest`); older hosts send those requests directly too.
 
 ## Options

@@ -1,4 +1,4 @@
-import { translate, AlgebraError } from '../../src/algebra/translate';
+import { translate, isUpdate, AlgebraError } from '../../src/algebra/translate';
 import { toSExpression, toTree } from '../../src/algebra/print';
 
 const prefixes = { ex: 'http://example.org/', rdfs: 'http://www.w3.org/2000/01/rdf-schema#' };
@@ -97,5 +97,26 @@ describe('translate', () => {
     expect(text).toContain('(triple ?s ex:p <<( ex:a ex:b ?o )>>)');
     const extend = JSON.stringify(toTree(algebra, prefixes));
     expect(extend).toContain('?t := <<( ex:a ex:b \\"x\\"@en )>>');
+  });
+});
+
+describe('isUpdate', () => {
+  it('tells updates from queries', () => {
+    expect(isUpdate('PREFIX ex: <http://example.org/#> INSERT DATA { ex:a ex:b ex:c }')).toBe(true);
+    expect(isUpdate('DELETE WHERE { ?s ?p ?o }')).toBe(true);
+    expect(isUpdate('CLEAR GRAPH <http://example.org/g>')).toBe(true);
+    expect(isUpdate('SELECT * WHERE { ?s ?p ?o }')).toBe(false);
+    expect(isUpdate('ASK {}')).toBe(false);
+    expect(isUpdate('')).toBe(false);
+    expect(isUpdate(undefined)).toBe(false);
+  });
+
+  it('reads the first keyword when the update does not parse', () => {
+    expect(
+      isUpdate(
+        '# comment\nPREFIX ex: <http://example.org/#>\nBASE <http://b/>\ninsert { ex:a ex:b } WHERE {'
+      )
+    ).toBe(true);
+    expect(isUpdate('PREFIX ex: <http://example.org/>\nSELECT * WHERE { "DELETE"')).toBe(false);
   });
 });
